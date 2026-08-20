@@ -15,17 +15,9 @@ const toastIcon = document.getElementById('toast-icon');
 function showToast(title, message, isError = false) {
   toastTitle.innerText = title.toUpperCase();
   toastMessage.innerText = message;
-
-  if (isError) {
-    toastIcon.innerText = 'error';
-    toastIcon.className = 'material-symbols-outlined text-error';
-    toast.style.borderColor = 'rgba(239, 68, 68, 0.4)';
-  } else {
-    toastIcon.innerText = 'verified';
-    toastIcon.className = 'material-symbols-outlined text-primary';
-    toast.style.borderColor = 'rgba(212, 175, 55, 0.4)';
-  }
-
+  toastIcon.innerText = isError ? 'error' : 'verified';
+  toastIcon.className = isError ? 'material-symbols-outlined text-error' : 'material-symbols-outlined text-primary';
+  toast.style.borderColor = isError ? 'rgba(239, 68, 68, 0.4)' : 'rgba(212, 175, 55, 0.4)';
   toast.style.transform = 'translateY(0)';
   toast.style.opacity = '1';
   toast.style.pointerEvents = 'auto';
@@ -57,13 +49,9 @@ function getSelectedUnitsText() {
 
 function getSelectedDeliveryText() {
   let deliveryText = 'Standard';
-
   deliveryRadios.forEach((radio) => {
-    if (radio.checked && parseFloat(radio.value) > 0) {
-      deliveryText = 'Express 24h (+30€)';
-    }
+    if (radio.checked && parseFloat(radio.value) > 0) deliveryText = 'Express 24h (+30€)';
   });
-
   return deliveryText;
 }
 
@@ -71,15 +59,10 @@ function calculate() {
   const basePrice = parseFloat(serviceEl.value);
   const multiplier = parseFloat(unitsEl.value);
   let deliveryFee = 0;
-
   deliveryRadios.forEach((radio) => {
-    if (radio.checked) {
-      deliveryFee = parseFloat(radio.value);
-    }
+    if (radio.checked) deliveryFee = parseFloat(radio.value);
   });
-
-  const total = basePrice * multiplier + deliveryFee;
-  calculatedTotal = total.toFixed(2);
+  calculatedTotal = (basePrice * multiplier + deliveryFee).toFixed(2);
   resultEl.innerText = calculatedTotal;
 }
 
@@ -96,14 +79,13 @@ if (bookBtn) {
     document.getElementById('contact-description').value = prefillMessage;
     document.getElementById('contact').scrollIntoView({ behavior: 'smooth', block: 'start' });
     document.getElementById('contact-name').focus();
-
-    showToast('Option Sélectionnée', "Les détails de l'estimateur ont été importés dans le formulaire.", false);
+    showToast('Option Sélectionnée', "Les détails de l'estimateur ont été importés dans le formulaire.");
 
     try {
       await addDoc(collection(db, 'estimates'), {
         serviceValue: sanitizeInput(serviceEl.value, 60),
         quantityValue: sanitizeInput(unitsEl.value, 60),
-        deliveryValue: sanitizeInput(getSelectedDeliveryText(), 120),
+        deliveryValue: sanitizeInput(deliveryName, 120),
         calculatedTotal,
         timestamp: serverTimestamp(),
         source: 'web',
@@ -119,21 +101,17 @@ const submitBtn = document.getElementById('contact-submit-btn');
 
 contactForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-
   const submitOriginalText = submitBtn.innerHTML;
   submitBtn.disabled = true;
-  submitBtn.innerHTML = `
-    <span class="animate-spin inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full mr-2"></span>
-    TRAITEMENT EN COURS...
-  `;
+  submitBtn.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full mr-2"></span>TRAITEMENT EN COURS...`;
 
   const name = sanitizeInput(document.getElementById('contact-name').value, 120);
   const email = sanitizeInput(document.getElementById('contact-email').value, 180);
   const company = sanitizeInput(document.getElementById('contact-company').value, 160);
   const projectDescription = sanitizeInput(document.getElementById('contact-description').value, 5000);
 
-  if (!name || !email || !projectDescription || !isValidEmail(email)) {
-    showToast('Validation impossible', 'Veuillez renseigner un nom, un email valide et une description.', true);
+  if (name.length < 2 || name.length > 120 || !isValidEmail(email) || projectDescription.length < 10 || projectDescription.length > 5000) {
+    showToast('Validation impossible', 'Nom: 2–120 caractères, email valide et description: 10–5000 caractères.', true);
     submitBtn.disabled = false;
     submitBtn.innerHTML = submitOriginalText;
     return;
@@ -142,9 +120,7 @@ contactForm.addEventListener('submit', async (event) => {
   const whatsappConsent = document.getElementById('contact-whatsapp-consent').checked;
   const serviceName = getSelectedServiceText();
   const subject = encodeURIComponent(`Demande Atelier Prestige - ${serviceName}`);
-  const emailBody = encodeURIComponent(
-    `Bonjour Atelier Prestige,\n\nJe souhaite soumettre une demande de personnalisation.\n\nNom : ${name}\nEmail : ${email}\nEntreprise / Événement : ${company || 'Particulier'}\nService : ${serviceName}\nEstimation : ${calculatedTotal} € HT\n\nDétails du projet :\n${projectDescription}\n\nMerci de me recontacter.`,
-  );
+  const emailBody = encodeURIComponent(`Bonjour Atelier Prestige,\n\nJe souhaite soumettre une demande de personnalisation.\n\nNom : ${name}\nEmail : ${email}\nEntreprise / Événement : ${company || 'Particulier'}\nService : ${serviceName}\nEstimation : ${calculatedTotal} € HT\n\nDétails du projet :\n${projectDescription}\n\nMerci de me recontacter.`);
 
   try {
     await addDoc(collection(db, 'contacts'), {
@@ -159,41 +135,36 @@ contactForm.addEventListener('submit', async (event) => {
     });
   } catch (err) {
     console.error('[Contact save failed]', err);
+    showToast('Enregistrement impossible', 'Votre demande n’a pas pu être enregistrée. Veuillez réessayer.', true);
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = submitOriginalText;
+    return;
   }
 
   const mailUrl = `mailto:contact@atelierprestige.lu?subject=${subject}&body=${emailBody}`;
   window.location.href = mailUrl;
-  showToast('Client Email Ouvert & Demande Enregistrée', 'Votre message a été préparé et enregistré.', false);
+  showToast('Demande Enregistrée', 'Votre message a été préparé et votre demande a été enregistrée.');
 
   if (whatsappConsent) {
     const waNumber = '352621430283';
-    const waText = encodeURIComponent(
-      `Bonjour Atelier Prestige !\n\nJe souhaite soumettre ma demande de personnalisation :\n\nNom : ${name}\nEmail : ${email}\nEntreprise : ${company || 'Particulier'}\nService : ${serviceName}\nEstimation : ${calculatedTotal} € HT\n\nDétails du projet :\n${projectDescription}\n\nMerci de me recontacter !`,
-    );
+    const waText = encodeURIComponent(`Bonjour Atelier Prestige !\n\nJe souhaite soumettre ma demande de personnalisation :\n\nNom : ${name}\nEmail : ${email}\nEntreprise : ${company || 'Particulier'}\nService : ${serviceName}\nEstimation : ${calculatedTotal} € HT\n\nDétails du projet :\n${projectDescription}\n\nMerci de me recontacter !`);
     const waUrl = `https://wa.me/${waNumber}?text=${waText}`;
 
     submitBtn.classList.remove('bg-primary', 'text-on-primary-fixed');
     submitBtn.classList.add('bg-[#25D366]', 'text-white');
-    submitBtn.innerHTML = `
-      <span class="material-symbols-outlined text-white mr-2">chat</span>
-      ENVOYER DIRECTEMENT PAR WHATSAPP
-    `;
+    submitBtn.innerHTML = `<span class="material-symbols-outlined text-white mr-2">chat</span>ENVOYER DIRECTEMENT PAR WHATSAPP`;
     submitBtn.disabled = false;
-
     submitBtn.onclick = (clickEvent) => {
       clickEvent.preventDefault();
       window.open(waUrl, '_blank', 'noopener');
-
       setTimeout(() => {
-        submitBtn.className =
-          'gold-shine group px-16 py-5 bg-primary text-on-primary-fixed font-label-caps text-label-caps tracking-widest hover:scale-105 transition-all duration-300 flex items-center gap-3';
+        submitBtn.className = 'gold-shine group px-16 py-5 bg-primary text-on-primary-fixed font-label-caps text-label-caps tracking-widest hover:scale-105 transition-all duration-300 flex items-center gap-3';
         submitBtn.innerHTML = submitOriginalText;
         submitBtn.onclick = null;
         submitBtn.disabled = false;
         contactForm.reset();
       }, 3000);
     };
-
     return;
   }
 
